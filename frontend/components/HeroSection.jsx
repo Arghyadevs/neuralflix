@@ -2,10 +2,33 @@
 
 import { motion } from "framer-motion";
 import SearchBar from "./SearchBar";
+import Logo from "./Logo";
+import { Key } from "lucide-react";
 
-export default function HeroSection({ onSelectMovie, isLoading }) {
+export default function HeroSection({ onSelectMovie, isLoading, onOpenKeyModal, hasTmdbKey }) {
   return (
-    <section className="relative min-h-[70vh] flex flex-col items-center justify-center px-4 overflow-hidden">
+    <section className="relative min-h-[80vh] flex flex-col items-center justify-center px-4 overflow-hidden pt-24 pb-14">
+      {/* Top Navbar */}
+      <div className="absolute top-0 inset-x-0 z-30 px-6 py-5 max-w-7xl mx-auto flex items-center justify-between">
+        <Logo size="md" withText={true} />
+
+        <button
+          onClick={onOpenKeyModal}
+          className="group glass px-4 py-2 rounded-full border border-glass-border hover:border-accent-cyan/40 transition-all flex items-center gap-2 shadow-sm text-xs font-mono cursor-pointer"
+          title="Configure TMDB API Key for movie posters"
+        >
+          <Key className="w-3.5 h-3.5 text-accent-cyan group-hover:rotate-12 transition-transform" />
+          <span className="text-text-secondary group-hover:text-text-primary transition-colors">
+            TMDB Key
+          </span>
+          <span
+            className={`w-2 h-2 rounded-full transition-colors ${
+              hasTmdbKey ? "bg-emerald-400 shadow-[0_0_8px_#34d399]" : "bg-amber-400 shadow-[0_0_8px_#fbbf24]"
+            }`}
+          />
+        </button>
+      </div>
+
       {/* Animated gradient background */}
       <div className="absolute inset-0 z-0">
         <div
@@ -43,17 +66,30 @@ export default function HeroSection({ onSelectMovie, isLoading }) {
 
       {/* Content */}
       <div className="relative z-10 max-w-3xl w-full text-center">
-        {/* Badge */}
+        {/* Animated Brand Emblem & Badge */}
         <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
+          initial={{ opacity: 0, scale: 0.85, y: 15 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.6 }}
-          className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass mb-8"
+          className="flex flex-col items-center justify-center mb-6"
         >
-          <span className="w-2 h-2 rounded-full bg-accent-cyan animate-pulse" />
-          <span className="text-xs font-mono text-text-secondary tracking-wider uppercase">
-            FAISS Vector Engine • 768-dim Embeddings
-          </span>
+          <div className="relative group mb-4">
+            <div className="absolute -inset-2 rounded-3xl bg-gradient-to-r from-accent-cyan via-accent-purple to-pink-500 opacity-40 blur-lg group-hover:opacity-75 transition-opacity duration-500" />
+            <div className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-2xl overflow-hidden border border-accent-cyan/40 bg-[#0a0a10] shadow-[0_0_30px_rgba(0,229,255,0.35)]">
+              <img
+                src="/logo.png"
+                alt="NeuralFlix Emblem"
+                className="w-full h-full object-cover group-hover:scale-108 transition-transform duration-500"
+              />
+            </div>
+          </div>
+
+          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full glass border border-white/10 shadow-sm">
+            <span className="w-2 h-2 rounded-full bg-accent-cyan animate-pulse" />
+            <span className="text-xs font-mono text-text-secondary tracking-wider uppercase">
+              FAISS Vector Engine • 768-dim Embeddings
+            </span>
+          </div>
         </motion.div>
 
         {/* Title */}
@@ -101,9 +137,9 @@ export default function HeroSection({ onSelectMovie, isLoading }) {
           className="flex items-center justify-center gap-8 mt-10"
         >
           {[
-            { label: "Movies Indexed", value: "600+" },
+            { label: "Content Indexed", value: "1,770+" },
             { label: "Vector Dimensions", value: "768" },
-            { label: "Search Model", value: "MPNet" },
+            { label: "Embedding Model", value: "MPNet" },
           ].map((stat) => (
             <div key={stat.label} className="text-center">
               <div className="text-lg font-bold font-mono text-accent-cyan">

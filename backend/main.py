@@ -3,7 +3,6 @@ import json
 import numpy as np
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
-from sentence_transformers import SentenceTransformer
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List
 
@@ -16,8 +15,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-print("Loading model and index... This may take a moment.")
-model = SentenceTransformer('all-mpnet-base-v2', device='cpu')
+print("Loading FAISS index and precomputed embeddings...")
 index = faiss.read_index('media.faiss')
 embeddings = np.load('embeddings.npy')
 
@@ -30,6 +28,11 @@ print(f"Ready — {len(db_items)} entries indexed.")
 # ─────────────────────────────────────────────────────────────────────────────
 # Helper functions
 # ─────────────────────────────────────────────────────────────────────────────
+
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "NeuralFlix API"}
+
 
 def content_to_text(item: dict) -> str:
     parts = [

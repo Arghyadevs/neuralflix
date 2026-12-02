@@ -65,14 +65,14 @@ Each entry stores: `title · year · genres · cast[8] · directors · creators 
 
 | Layer | Technology | Purpose |
 |:---|:---|:---|
-| **Embeddings** | `all-mpnet-base-v2` | 768-dim semantic text vectors |
+| **Embeddings** | Precomputed `all-mpnet-base-v2` vectors | 768-dim semantic text vectors |
 | **Vector Index** | `FAISS IndexFlatIP` | Exact cosine similarity search |
 | **Data Source** | TMDB API v3 | Metadata, cast, keywords, ratings |
 | **Backend** | FastAPI + Uvicorn | REST API, CORS, async handling |
 | **Frontend** | Next.js 14 + Tailwind | Dark glass UI |
 | **Animation** | Framer Motion | Neural loader, card reveals |
 | **Icons** | Lucide React | Minimal icon system |
-| **Backend Hosting** | AWS EC2 | Python/FastAPI server |
+| **Backend Hosting** | AWS EC2 | Lightweight Python/FastAPI server |
 | **Frontend Hosting** | AWS Amplify | Next.js deployment & CI/CD |
 
 </div>
@@ -93,7 +93,7 @@ Each entry stores: `title · year · genres · cast[8] · directors · creators 
    │   (Frontend · CDN)   │  ──────▶ │  (Backend · Python)  │
    │                      │          │                      │
    │  Next.js 16 · React  │  POST    │  FastAPI · Uvicorn   │
-   │  Tailwind · Framer   │ /recommend│  FAISS · SentenceT.  │
+   │  Tailwind · Framer   │ /recommend│  FAISS · NumPy       │
    │                      │          │  Port 8000           │
    └──────────────────────┘          └──────────────────────┘
             │                                  │
@@ -108,7 +108,7 @@ Each entry stores: `title · year · genres · cast[8] · directors · creators 
 
 ### Infrastructure Notes
 
-- **Backend (AWS EC2):** FastAPI runs on port `8000` with Uvicorn. The FAISS index, embeddings matrix, and media database are loaded into memory at startup for sub-millisecond search latency.
+- **Backend (AWS EC2):** FastAPI runs on port `8000` with Uvicorn. The precomputed FAISS index, embeddings matrix, and media database are loaded into memory at startup. The API server does not load PyTorch or a transformer model.
 - **Frontend (AWS Amplify):** Continuous deployment from the repository. Next.js API routes act as a proxy layer, fetching recommendations from EC2 and enriching results with live TMDB poster images.
 
 <br/>
@@ -118,10 +118,12 @@ Each entry stores: `title · year · genres · cast[8] · directors · creators 
 ### 1 — Install dependencies
 
 ```bash
-pip install faiss-cpu sentence-transformers fastapi uvicorn numpy pandas tqdm requests
+cd backend && pip install -r requirements.txt
 ```
 
 ### 2 — Build the database & FAISS index
+
+Index generation is an offline pipeline and requires `sentence-transformers`; it is not needed to run the recommendation API.
 
 ```bash
 # Open the notebook and run cells in order:
@@ -235,7 +237,7 @@ neuralflix/
 |:---|:---|:---|:---|
 | `TMDB_API_KEY` | `movie_recommender.ipynb` | — | Your TMDB v3 key |
 | `top_k` | `POST /recommend` | `8` | Results returned |
-| `device` | `main.py` | `'cpu'` | Set `'cuda'` for GPU |
+| `embeddings.npy` | Backend startup | — | Precomputed vectors used for recommendations |
 | `batch_size` | Cell 3 | `64` | Encoding batch size |
 | `vote_count.gte` | Cell 2 | `1000` / `500` TV | Quality filter |
 

@@ -7,7 +7,18 @@ export async function GET(request, { params }) {
     const { title } = await params;
     const decodedTitle = decodeURIComponent(title);
 
-    const filePath = path.join(process.cwd(), "..", "backend", "media_database.json");
+    const candidatePaths = [
+      path.join(process.cwd(), "..", "backend", "media_database.json"),
+      path.join(process.cwd(), "backend", "media_database.json"),
+      path.join(process.cwd(), "public", "media_database.json"),
+    ];
+    const filePath = candidatePaths.find((p) => fs.existsSync(p));
+    if (!filePath) {
+      return NextResponse.json(
+        { error: "Database file media_database.json not found" },
+        { status: 500 }
+      );
+    }
     const data = fs.readFileSync(filePath, "utf-8");
     const db = JSON.parse(data);
 
