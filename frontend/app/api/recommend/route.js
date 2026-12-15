@@ -90,10 +90,6 @@ export async function POST(request) {
     const effectiveTmdbKey = [tmdbKey, headerKey, envKey]
       .find((key) => typeof key === "string" && key.trim())?.trim() || "";
 
-    const inputGenres = new Set(inputMovie.genres || []);
-    const inputCast = new Set(inputMovie.cast || []);
-    const inputDirectors = new Set(inputMovie.directors || []);
-
     // Fetch poster for the input movie
     const inputPosterPromise = fetchTmdbPoster(
       inputMovie.tmdb_id,
@@ -104,28 +100,6 @@ export async function POST(request) {
     // Fetch posters & match reasons for each recommendation
     const recommendations = await Promise.all(
       scored.map(async (rec) => {
-        const reasons = [];
-        const sharedGenres = (rec.genres || []).filter((g) => inputGenres.has(g));
-        if (sharedGenres.length > 0) {
-          reasons.push(`Genre match: ${sharedGenres.join(", ")}`);
-        }
-
-        const sharedCast = (rec.cast || []).filter((c) => inputCast.has(c));
-        if (sharedCast.length > 0) {
-          reasons.push(`Shared actor(s): ${sharedCast.join(", ")}`);
-        }
-
-        const sharedDirectors = (rec.directors || []).filter((d) =>
-          inputDirectors.has(d)
-        );
-        if (sharedDirectors.length > 0) {
-          reasons.push(`Same director: ${sharedDirectors.join(", ")}`);
-        }
-
-        if (reasons.length === 0) {
-          reasons.push("Similar mood and storytelling (semantic similarity)");
-        }
-
         const posterUrl = await fetchTmdbPoster(
           rec.tmdb_id,
           rec.content_type,
@@ -145,7 +119,7 @@ export async function POST(request) {
           content_type: rec.content_type,
           similarity: rec.similarity,
           posterUrl,
-          reasons,
+          reasons: rec.reasons ?? [],
         };
       })
     );

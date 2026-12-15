@@ -1,29 +1,9 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useState } from "react";
-import { Cpu, Database, Zap, Network } from "lucide-react";
-
-const STEPS = [
-  { text: "Initializing FAISS index...", icon: Database, delay: 0 },
-  { text: "Loading 768-dim embeddings...", icon: Cpu, delay: 600 },
-  { text: "Encoding query vector...", icon: Zap, delay: 1200 },
-  { text: "Computing cosine similarity...", icon: Network, delay: 1800 },
-  { text: "Nearest neighbors found: 8", icon: Zap, delay: 2400 },
-];
-
 const NODE_COUNT = 12;
 
 export default function NeuralLoader() {
-  const [activeStep, setActiveStep] = useState(0);
-
-  useEffect(() => {
-    const timers = STEPS.map((step, i) =>
-      setTimeout(() => setActiveStep(i), step.delay)
-    );
-    return () => timers.forEach(clearTimeout);
-  }, []);
-
   // Generate node positions in a circle
   const nodes = [...Array(NODE_COUNT)].map((_, i) => {
     const angle = (i / NODE_COUNT) * Math.PI * 2;
@@ -156,65 +136,9 @@ export default function NeuralLoader() {
         </svg>
       </div>
 
-      {/* Step text */}
-      <div className="flex flex-col items-center gap-3 max-w-md">
-        <motion.h3
-          className="text-lg font-semibold text-text-primary"
-          animate={{ opacity: [0.7, 1, 0.7] }}
-          transition={{ duration: 2, repeat: Infinity }}
-        >
-          Searching Neural Pathways
-        </motion.h3>
-
-        <div className="space-y-2 w-full">
-          {STEPS.map((step, i) => {
-            const Icon = step.icon;
-            const isActive = i <= activeStep;
-
-            return (
-              <motion.div
-                key={i}
-                initial={{ opacity: 0, x: -10 }}
-                animate={{
-                  opacity: isActive ? 1 : 0.2,
-                  x: isActive ? 0 : -10,
-                }}
-                transition={{ duration: 0.3, delay: step.delay / 1000 }}
-                className="flex items-center gap-3 font-mono text-xs sm:text-sm"
-              >
-                <Icon
-                  className={`w-4 h-4 flex-shrink-0 ${
-                    isActive ? "text-accent-cyan" : "text-text-dim"
-                  }`}
-                />
-                <span
-                  className={
-                    i === activeStep
-                      ? "text-accent-cyan"
-                      : isActive
-                      ? "text-text-secondary"
-                      : "text-text-dim"
-                  }
-                >
-                  {step.text}
-                </span>
-                {i === activeStep && (
-                  <motion.span
-                    className="text-accent-cyan"
-                    animate={{ opacity: [1, 0, 1] }}
-                    transition={{ duration: 0.8, repeat: Infinity }}
-                  >
-                    █
-                  </motion.span>
-                )}
-                {i < activeStep && (
-                  <span className="text-terminal-green ml-auto">✓</span>
-                )}
-              </motion.div>
-            );
-          })}
-        </div>
-      </div>
+      <p role="status" className="text-lg font-semibold text-text-primary">
+        Finding similar movies and TV shows…
+      </p>
     </motion.div>
   );
 }

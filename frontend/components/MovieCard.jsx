@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Star, Navigation, Film, Tv, Sparkles, ImageOff } from "lucide-react";
+import { Star, Navigation, Film, Tv, Sparkles } from "lucide-react";
 
 export default function MovieCard({ movie, index }) {
   const {
@@ -123,24 +123,21 @@ export default function MovieCard({ movie, index }) {
           </div>
         </div>
 
-        {/* Hover Panel: Plot Synopsis & Vector Match Reasons */}
-        <div className="max-h-0 opacity-0 group-hover:max-h-56 group-hover:opacity-100 transition-all duration-300 ease-out overflow-hidden mt-0 group-hover:mt-2 pt-0 group-hover:pt-3 border-t border-transparent group-hover:border-white/10 bg-void/85 -mx-5 -mb-5 p-5 backdrop-blur-md">
-          <p className="text-xs text-text-secondary leading-relaxed line-clamp-3 mb-2.5 font-sans">
-            {plot || "No synopsis available for this title."}
-          </p>
-
-          {reasons && reasons.length > 0 && (
-            <div className="pt-2 border-t border-white/10">
-              <div className="flex items-center gap-1 text-[10px] uppercase font-mono tracking-wider text-accent-cyan mb-1 font-semibold">
-                <Sparkles className="w-2.5 h-2.5" />
-                <span>Vector Insight</span>
-              </div>
-              <p className="text-xs text-accent-purple font-medium line-clamp-2">
-                {reasons[0]}
-              </p>
-            </div>
-          )}
-        </div>
+        <details className="mt-2 rounded-lg bg-void/90 px-3 py-2 text-xs text-text-secondary">
+          <summary className="cursor-pointer font-semibold text-accent-cyan">
+            Why this matches
+          </summary>
+          <div className="mt-2 max-h-40 space-y-2 overflow-y-auto leading-relaxed">
+            {reasons.length > 0 && (
+              <ul className="list-disc space-y-1 pl-4">
+                {reasons.map((reason) => (
+                  <li key={reason}>{reason}</li>
+                ))}
+              </ul>
+            )}
+            {plot && <p>{plot}</p>}
+          </div>
+        </details>
       </div>
     </motion.div>
   );

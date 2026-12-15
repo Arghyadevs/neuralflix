@@ -1,17 +1,15 @@
 "use client";
 
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, X, Loader2 } from "lucide-react";
 
-export default function SearchBar({ onSelectMovie, isLoading }) {
+export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
   const [query, setQuery] = useState("");
-  const [suggestions, setSuggestions] = useState([]);
   const [allTitles, setAllTitles] = useState([]);
   const [isFocused, setIsFocused] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const inputRef = useRef(null);
-  const dropdownRef = useRef(null);
 
   // Fetch all titles on mount
   useEffect(() => {
@@ -23,57 +21,47 @@ export default function SearchBar({ onSelectMovie, isLoading }) {
       .catch(console.error);
   }, []);
 
-  // Filter suggestions
-  const filterSuggestions = useCallback(
-    (input) => {
-      if (!input.trim()) {
-        setSuggestions([]);
-        return;
-      }
-      const lower = input.toLowerCase();
-      const filtered = allTitles
-        .filter((t) => t.toLowerCase().includes(lower))
-        .slice(0, 8);
-      setSuggestions(filtered);
-      setHighlightedIndex(-1);
-    },
-    [allTitles]
-  );
+  const suggestions = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    if (!search) return [];
 
-  // Debounced input handler
-  useEffect(() => {
-    const timer = setTimeout(() => filterSuggestions(query), 200);
-    return () => clearTimeout(timer);
-  }, [query, filterSuggestions]);
+    const matches = [...new Set(allTitles)].filter((title) => title.toLowerCase().includes(search));
+    const matchRank = (title) => {
+      const normalized = title.toLowerCase();
+      if (normalized === search) return 0;
+      return normalized.startsWith(search) ? 1 : 2;
+    };
+    return matches.sort((a, b) => matchRank(a) - matchRank(b) || a.localeCompare(b)).slice(0, 8);
+  }, [allTitles, query]);
 
   const handleSelect = (title) => {
     setQuery(title);
-    setSuggestions([]);
+    setHighlightedIndex(-1);
     setIsFocused(false);
     inputRef.current?.blur();
     onSelectMovie(title);
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === "ArrowDown") {
+    if (e.key === "ArrowDown" && showDropdown) {
       e.preventDefault();
       setHighlightedIndex((prev) =>
         prev < suggestions.length - 1 ? prev + 1 : 0
       );
-    } else if (e.key === "ArrowUp") {
+    } else if (e.key === "ArrowUp" && showDropdown) {
       e.preventDefault();
       setHighlightedIndex((prev) =>
         prev > 0 ? prev - 1 : suggestions.length - 1
       );
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (highlightedIndex >= 0 && suggestions[highlightedIndex]) {
+      if (showDropdown && suggestions[highlightedIndex]) {
         handleSelect(suggestions[highlightedIndex]);
       } else if (query.trim()) {
         handleSelect(query.trim());
       }
     } else if (e.key === "Escape") {
-      setSuggestions([]);
+      setHighlightedIndex(-1);
       setIsFocused(false);
       inputRef.current?.blur();
     }
@@ -81,7 +69,7 @@ export default function SearchBar({ onSelectMovie, isLoading }) {
 
   const clearQuery = () => {
     setQuery("");
-    setSuggestions([]);
+    setHighlightedIndex(-1);
     inputRef.current?.focus();
   };
 
@@ -121,14 +109,20 @@ export default function SearchBar({ onSelectMovie, isLoading }) {
           ref={inputRef}
           type="text"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setHighlightedIndex(-1);
+            setIsFocused(true);
+          }}
           onFocus={() => setIsFocused(true)}
           onBlur={() => {
             // Delay to allow click on suggestion
             setTimeout(() => setIsFocused(false), 200);
           }}
           onKeyDown={handleKeyDown}
-          placeholder="Search for a movie... (e.g. Inception, The Dark Knight)"
+          placeholder="Search movies or TV shows"
+          aria-label="Search movies or TV shows"
+          aria-describedby={searchError ? "search-error" : undefined}
           disabled={isLoading}
           className="flex-1 bg-transparent outline-none text-text-primary placeholder:text-text-dim text-base sm:text-lg"
           id="search-input"
@@ -138,6 +132,7 @@ export default function SearchBar({ onSelectMovie, isLoading }) {
         {query && (
           <button
             onClick={clearQuery}
+            disabled={isLoading}
             className="p-1 rounded-lg hover:bg-glass-bg-hover transition-colors"
             aria-label="Clear search"
           >
@@ -146,11 +141,16 @@ export default function SearchBar({ onSelectMovie, isLoading }) {
         )}
       </div>
 
+      {searchError && (
+        <p id="search-error" role="alert" className="mt-3 text-left text-sm text-red-300">
+          {searchError}
+        </p>
+      )}
+
       {/* Autocomplete dropdown */}
       <AnimatePresence>
         {showDropdown && (
           <motion.div
-            ref={dropdownRef}
             initial={{ opacity: 0, y: -8, scale: 0.98 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: -8, scale: 0.98 }}
