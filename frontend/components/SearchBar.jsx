@@ -4,8 +4,11 @@ import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Search, X, Loader2 } from "lucide-react";
 
-export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
+export default function SearchBar({ onCompare, isLoading, searchError }) {
   const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState([]);
+  const [selectionError, setSelectionError] = useState("");
+  const titleLimit = 5;
   const [allTitles, setAllTitles] = useState([]);
   const [isFocused, setIsFocused] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
@@ -25,21 +28,36 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
     const search = query.trim().toLowerCase();
     if (!search) return [];
 
-    const matches = [...new Set(allTitles)].filter((title) => title.toLowerCase().includes(search));
+    const selectedKeys = new Set(selected.map((title) => title.toLowerCase()));
+    const matches = [...new Set(allTitles)].filter((title) => {
+      const key = title.toLowerCase();
+      return key.includes(search) && !selectedKeys.has(key);
+    });
     const matchRank = (title) => {
       const normalized = title.toLowerCase();
       if (normalized === search) return 0;
       return normalized.startsWith(search) ? 1 : 2;
     };
     return matches.sort((a, b) => matchRank(a) - matchRank(b) || a.localeCompare(b)).slice(0, 8);
-  }, [allTitles, query]);
+  }, [allTitles, query, selected]);
 
   const handleSelect = (title) => {
-    setQuery(title);
+    if (selected.length >= titleLimit) return;
+
+    const catalogTitle = allTitles.find((item) => item.toLowerCase() === title.toLowerCase());
+    if (!catalogTitle) {
+      setSelectionError("Choose a title from the suggestions.");
+      return;
+    }
+    if (selected.some((item) => item.toLowerCase() === catalogTitle.toLowerCase())) {
+      setSelectionError("That title is already selected.");
+      return;
+    }
+    setSelected((current) => [...current, catalogTitle]);
+    setQuery("");
+    setSelectionError("");
     setHighlightedIndex(-1);
-    setIsFocused(false);
-    inputRef.current?.blur();
-    onSelectMovie(title);
+    if (selected.length + 1 < titleLimit) inputRef.current?.focus();
   };
 
   const handleKeyDown = (e) => {
@@ -59,6 +77,8 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
         handleSelect(suggestions[highlightedIndex]);
       } else if (query.trim()) {
         handleSelect(query.trim());
+      } else if (selected.length) {
+        onCompare(selected);
       }
     } else if (e.key === "Escape") {
       setHighlightedIndex(-1);
@@ -69,11 +89,13 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
 
   const clearQuery = () => {
     setQuery("");
+    setSelectionError("");
     setHighlightedIndex(-1);
     inputRef.current?.focus();
   };
 
-  const showDropdown = isFocused && suggestions.length > 0;
+  const showDropdown = !isLoading && selected.length < titleLimit && isFocused && suggestions.length > 0;
+  const error = selectionError || searchError;
 
   return (
     <div className="relative w-full max-w-2xl mx-auto" id="search-bar">
@@ -111,6 +133,7 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
+            setSelectionError("");
             setHighlightedIndex(-1);
             setIsFocused(true);
           }}
@@ -122,9 +145,9 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
           onKeyDown={handleKeyDown}
           placeholder="Search movies or TV shows"
           aria-label="Search movies or TV shows"
-          aria-describedby={searchError ? "search-error" : undefined}
-          disabled={isLoading}
-          className="flex-1 bg-transparent outline-none text-text-primary placeholder:text-text-dim text-base sm:text-lg"
+          aria-describedby={error ? "search-error search-instructions" : "search-instructions"}
+          disabled={isLoading || selected.length === titleLimit}
+          className="min-w-0 flex-1 bg-transparent outline-none text-text-primary placeholder:text-text-dim text-base sm:text-lg"
           id="search-input"
           autoComplete="off"
         />
@@ -140,12 +163,6 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
           </button>
         )}
       </div>
-
-      {searchError && (
-        <p id="search-error" role="alert" className="mt-3 text-left text-sm text-red-300">
-          {searchError}
-        </p>
-      )}
 
       {/* Autocomplete dropdown */}
       <AnimatePresence>
@@ -195,6 +212,48 @@ export default function SearchBar({ onSelectMovie, isLoading, searchError }) {
           </motion.div>
         )}
       </AnimatePresence>
+      <div className="mt-4 text-left">
+        <p id="search-instructions" className="text-sm text-text-secondary">
+          Add up to five titles to compare semantic and genre-only recommendations.
+        </p>
+        {selected.length > 0 && (
+          <ul aria-label="Selected titles" className="mt-3 flex flex-wrap gap-2">
+            {selected.map((title) => (
+              <li key={title} className="inline-flex max-w-full rounded-full border border-accent-cyan/30 bg-accent-cyan/10">
+                <button
+                  type="button"
+                  disabled={isLoading}
+                  aria-label={`Remove ${title}`}
+                  onClick={() => {
+                    setSelected((current) => current.filter((item) => item !== title));
+                    setSelectionError("");
+                  }}
+                  className="flex items-center gap-2 rounded-full px-3 py-1.5 text-sm text-text-primary hover:bg-accent-cyan/15"
+                >
+                  <span className="truncate">{title}</span>
+                  <X className="h-4 w-4 shrink-0" aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            setSelectionError("");
+            onCompare(selected);
+          }}
+          disabled={isLoading || selected.length === 0}
+          className="mt-4 rounded-xl bg-accent-cyan px-4 py-2.5 text-sm font-semibold text-void hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          {isLoading ? "Comparing…" : "Compare recommendations"}
+        </button>
+        {error && (
+          <p id="search-error" role="alert" className="mt-3 text-sm text-red-300">
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }
