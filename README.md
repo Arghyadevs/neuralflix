@@ -10,10 +10,10 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10+-00E5FF?style=for-the-badge&logo=python&logoColor=black)
 ![FastAPI](https://img.shields.io/badge/FastAPI-BB86FC?style=for-the-badge&logo=fastapi&logoColor=black)
-![Next.js](https://img.shields.io/badge/Next.js-14-00E5FF?style=for-the-badge&logo=next.js&logoColor=black)
+![Next.js](https://img.shields.io/badge/Next.js-16-00E5FF?style=for-the-badge&logo=next.js&logoColor=black)
 ![FAISS](https://img.shields.io/badge/FAISS-IndexFlatIP-BB86FC?style=for-the-badge&logoColor=black)
-![AWS EC2](https://img.shields.io/badge/AWS%20EC2-Backend-FF9900?style=for-the-badge&logo=amazon-ec2&logoColor=black)
-![AWS Amplify](https://img.shields.io/badge/AWS%20Amplify-Frontend-FF9900?style=for-the-badge&logo=aws-amplify&logoColor=black)
+![Vercel Backend](https://img.shields.io/badge/Vercel-Backend-FF9900?style=for-the-badge&logo=amazon-ec2&logoColor=black)
+![Vercel Frontend](https://img.shields.io/badge/Vercel-Frontend-FF9900?style=for-the-badge&logo=aws-amplify&logoColor=black)
 ![License](https://img.shields.io/badge/License-MIT-00FF41?style=for-the-badge)
 
 </div>
@@ -43,12 +43,12 @@ NeuralFlix is a full-stack **semantic recommendation engine** for movies and TV 
 ## ◈ Dataset
 
 ```
-Content indexed: 1,048 total entries
-├── 🎬  623  Movies
+Content indexed: 1,778 total entries
+├── 🎬  971  Movies
 │    ├── Popular, Top Rated, Now Playing, Trending
 │    └── Genre discovery across 13 categories  (vote_count ≥ 1,000)
 │
-└── 📺  425  TV Series
+└── 📺  807  TV Series
      ├── Popular, Top Rated, Trending
      └── Genre discovery across 15 categories  (vote_count ≥ 500)
 ```
@@ -69,11 +69,11 @@ Each entry stores: `title · year · genres · cast[8] · directors · creators 
 | **Vector Index** | `FAISS IndexFlatIP` | Exact cosine similarity search |
 | **Data Source** | TMDB API v3 | Metadata, cast, keywords, ratings |
 | **Backend** | FastAPI + Uvicorn | REST API, CORS, async handling |
-| **Frontend** | Next.js 14 + Tailwind | Dark glass UI |
+| **Frontend** | Next.js 16 + Tailwind | Dark glass UI |
 | **Animation** | Framer Motion | Neural loader, card reveals |
 | **Icons** | Lucide React | Minimal icon system |
-| **Backend Hosting** | AWS EC2 | Lightweight Python/FastAPI server |
-| **Frontend Hosting** | AWS Amplify | Next.js deployment & CI/CD |
+| **Backend Hosting** | Vercel | Python/FastAPI function |
+| **Frontend Hosting** | Vercel | Next.js deployment & CI/CD |
 
 </div>
 
@@ -81,37 +81,16 @@ Each entry stores: `title · year · genres · cast[8] · directors · creators 
 
 ## ◈ Deployment
 
-<div align="center">
+[NeuralFlix](https://neuralflix.arghyadevs.dev) runs on two Vercel projects connected to this repository.
 
-```
-                    ┌─────────────────────────────────┐
-                    │         AWS Architecture         │
-                    └─────────────────────────────────┘
+| Project | Root directory | Framework |
+|---|---|---|
+| `neuralflix` | `frontend` | Next.js |
+| `neuralflix-api` | `backend` | FastAPI |
 
-   ┌──────────────────────┐          ┌──────────────────────┐
-   │     AWS Amplify      │          │      AWS EC2         │
-   │   (Frontend · CDN)   │  ──────▶ │  (Backend · Python)  │
-   │                      │          │                      │
-   │  Next.js 16 · React  │  POST    │  FastAPI · Uvicorn   │
-   │  Tailwind · Framer   │ /recommend│  FAISS · NumPy       │
-   │                      │          │  Port 8000           │
-   └──────────────────────┘          └──────────────────────┘
-            │                                  │
-            │ Static Assets                    │ media.faiss
-            │ media_titles.json                │ media_database.json
-            │                                  │ embeddings.npy
-            ▼                                  ▼
-       CloudFront CDN                    EC2 Instance Store
-```
+Set `BACKEND_URL` on the frontend project to the backend's stable HTTPS production URL. The Next.js API routes call FastAPI from the server. The backend loads the committed metadata, FAISS index and precomputed embeddings at startup. Index generation and transformer model downloads happen offline.
 
-</div>
-
-### Infrastructure Notes
-
-- **Backend (AWS EC2):** FastAPI runs on port `8000` with Uvicorn. The precomputed FAISS index, embeddings matrix, and media database are loaded into memory at startup. The API server does not load PyTorch or a transformer model.
-- **Frontend (AWS Amplify):** Continuous deployment from the repository. Next.js API routes act as a proxy layer, fetching recommendations from EC2 and enriching results with live TMDB poster images.
-
-<br/>
+Optional `TMDB_API_KEY` on the frontend enables poster enrichment for visitors. Searches work without a TMDB key.
 
 ## ◈ Getting Started
 
@@ -137,7 +116,7 @@ jupyter notebook movie_recommender.ipynb
 After Cell 3 you'll have:
 
 ```
-media_database.json   ←  ~1,048 entries of metadata
+media_database.json   ←  ~1,778 entries of metadata
 media.faiss           ←  binary FAISS index
 embeddings.npy        ←  pre-computed numpy matrix
 media_titles.json     ←  title list for autocomplete
@@ -292,7 +271,7 @@ neuralflix/
 <br/>
 
 <!-- Contribution snake or streak animation alternative -->
-<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=14&pause=800&color=00FF41&center=true&vCenter=true&width=700&lines=Backend+hosted+on+AWS+EC2+%E2%80%94+FastAPI+%2B+Uvicorn+%2B+FAISS;Frontend+deployed+on+AWS+Amplify+%E2%80%94+Next.js+16+%2B+React+19;Vector+search+in+768+dimensions+%E2%80%94+all-mpnet-base-v2;Built+for+people+who+are+serious+about+what+they+watch+next." alt="Stack Details" />
+<img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=500&size=14&pause=800&color=00FF41&center=true&vCenter=true&width=700&lines=Backend+hosted+on+Vercel+%E2%80%94+FastAPI+%2B+Uvicorn+%2B+FAISS;Frontend+deployed+on+Vercel+%E2%80%94+Next.js+16+%2B+React+19;Vector+search+in+768+dimensions+%E2%80%94+all-mpnet-base-v2;Built+for+people+who+are+serious+about+what+they+watch+next." alt="Stack Details" />
 
 <br/>
 

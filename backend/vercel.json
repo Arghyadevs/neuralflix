@@ -1,0 +1,9 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "functions": {
+    "main.py": {
+      "excludeFiles": "{*.ipynb,movie_database.json,movie_titles.json,media_titles.json}"
+    }
+  }
+}

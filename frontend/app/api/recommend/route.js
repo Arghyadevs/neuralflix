@@ -15,6 +15,7 @@ async function fetchTmdbPoster(tmdbId, contentType, apiKey) {
 
     const res = await fetch(url, {
       headers,
+      signal: AbortSignal.timeout(3500),
       next: { revalidate: 86400 } // cache for 24h
     });
 
@@ -35,30 +36,48 @@ async function fetchTmdbPoster(tmdbId, contentType, apiKey) {
 
 export async function POST(request) {
   try {
-    const body = await request.json();
-    const { title, top_k = 8, tmdbKey } = body;
+    const body = await request.json().catch(() => null);
+    const { title, top_k = 8, tmdbKey } = body ?? {};
 
-    if (!title) {
+    if (typeof title !== "string" || !title.trim()) {
       return NextResponse.json(
         { error: "Title is required" },
         { status: 400 }
       );
     }
 
-    // Fetch recommendations from FastAPI server
-    const backendUrl = process.env.BACKEND_URL || "http://127.0.0.1:8000";
+    if (!Number.isInteger(top_k) || top_k < 1 || top_k > 50) {
+      return NextResponse.json(
+        { error: "top_k must be an integer between 1 and 50" },
+        { status: 400 }
+      );
+    }
+
+    const backendUrl = (process.env.BACKEND_URL?.trim() ||
+      (process.env.VERCEL ? "" : "http://127.0.0.1:8000")).replace(/\/+$/, "");
+    if (!backendUrl) {
+      console.error("BACKEND_URL is missing in the hosted environment");
+      return NextResponse.json(
+        { error: "Recommendation service is unavailable" },
+        { status: 503 }
+      );
+    }
     const aiResponse = await fetch(`${backendUrl}/recommend`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title, top_k }),
+      body: JSON.stringify({ title: title.trim(), top_k }),
+      signal: AbortSignal.timeout(12_000),
     });
 
     if (!aiResponse.ok) {
-      const err = await aiResponse.json().catch(() => ({}));
-      return NextResponse.json(
-        { error: err.detail || `FastAPI backend error: ${aiResponse.status}` },
-        { status: aiResponse.status }
-      );
+      if (aiResponse.status === 404) {
+        return NextResponse.json(
+          { error: "Movie or TV series not found" },
+          { status: 404 }
+        );
+      }
+
+      throw new Error(`Recommendation backend returned HTTP ${aiResponse.status}`);
     }
 
     const aiData = await aiResponse.json();
@@ -68,14 +87,15 @@ export async function POST(request) {
     // Determine TMDB API Key from request body, headers, or environment variables
     const headerKey = request.headers.get("x-tmdb-key");
     const envKey = process.env.TMDB_API_KEY || process.env.NEXT_PUBLIC_TMDB_API_KEY;
-    const effectiveTmdbKey = (tmdbKey || headerKey || envKey || "").trim();
+    const effectiveTmdbKey = [tmdbKey, headerKey, envKey]
+      .find((key) => typeof key === "string" && key.trim())?.trim() || "";
 
     const inputGenres = new Set(inputMovie.genres || []);
     const inputCast = new Set(inputMovie.cast || []);
     const inputDirectors = new Set(inputMovie.directors || []);
 
     // Fetch poster for the input movie
-    const inputPosterUrl = await fetchTmdbPoster(
+    const inputPosterPromise = fetchTmdbPoster(
       inputMovie.tmdb_id,
       inputMovie.content_type,
       effectiveTmdbKey
@@ -130,6 +150,8 @@ export async function POST(request) {
       })
     );
 
+    const inputPosterUrl = await inputPosterPromise;
+
     return NextResponse.json({
       input: {
         title: inputMovie.title,
@@ -151,8 +173,8 @@ export async function POST(request) {
   } catch (error) {
     console.error("Error in recommend API:", error);
     return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 }
+      { error: "Recommendation service is temporarily unavailable. Try again shortly." },
+      { status: 502 }
     );
   }
 }

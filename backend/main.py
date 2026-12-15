@@ -1,10 +1,11 @@
+from pathlib import Path
+
 import faiss
 import json
 import numpy as np
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List
 
 app = FastAPI()
 
@@ -16,13 +17,16 @@ app.add_middleware(
 )
 
 print("Loading FAISS index and precomputed embeddings...")
-index = faiss.read_index('media.faiss')
-embeddings = np.load('embeddings.npy')
+data_dir = Path(__file__).resolve().parent
+index = faiss.read_index(str(data_dir / "media.faiss"))
+embeddings = np.load(data_dir / "embeddings.npy")
 
-with open('media_database.json', 'r') as f:
+with (data_dir / "media_database.json").open(encoding="utf-8") as f:
     media_db = json.load(f)
 
 db_items = list(media_db.values())
+if embeddings.shape != (len(db_items), index.d) or index.ntotal != len(db_items):
+    raise RuntimeError("NeuralFlix metadata, embeddings and FAISS index do not match")
 print(f"Ready — {len(db_items)} entries indexed.")
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -80,16 +84,13 @@ def explain_match(input_items: list, recommended: dict) -> list:
 # API Endpoints
 # ─────────────────────────────────────────────────────────────────────────────
 
-import os
-os.environ["KMP_DUPLICATE_LIB_OK"] = "TRUE"
-
 class RecommendRequest(BaseModel):
-    title: str
-    top_k: int = 8
+    title: str = Field(min_length=1)
+    top_k: int = Field(default=8, ge=1, le=50)
 
 @app.post("/recommend")
 async def get_recommendations(req: RecommendRequest):
-    title = req.title.lower()
+    title = req.title.strip().lower()
     
     # Check if title exists in the DB (case-insensitive)
     input_item = None
@@ -113,7 +114,7 @@ async def get_recommendations(req: RecommendRequest):
     # FAISS search
     scores, indices = index.search(taste_vector, req.top_k + len(input_items) + 5)
     
-    input_titles_lower = {t.lower() for t in [req.title]}
+    input_titles_lower = {title}
     shown = 0
     recommendations = []
     
