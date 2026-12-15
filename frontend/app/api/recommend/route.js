@@ -37,11 +37,16 @@ async function fetchTmdbPoster(tmdbId, contentType, apiKey) {
 export async function POST(request) {
   try {
     const body = await request.json().catch(() => null);
-    const { title, top_k = 8, tmdbKey } = body ?? {};
-
-    if (typeof title !== "string" || !title.trim()) {
+    const { title, titles, top_k = 8, tmdbKey } = body ?? {};
+    const supplied = titles === undefined ? [title] : titles;
+    if (
+      (title !== undefined && titles !== undefined) ||
+      !Array.isArray(supplied) ||
+      supplied.length < 1 || supplied.length > 5 ||
+      supplied.some((item) => typeof item !== "string" || !item.trim())
+    ) {
       return NextResponse.json(
-        { error: "Title is required" },
+        { error: "Provide one to five movie or TV titles" },
         { status: 400 }
       );
     }
@@ -65,14 +70,18 @@ export async function POST(request) {
     const aiResponse = await fetch(`${backendUrl}/recommend`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ title: title.trim(), top_k }),
+      body: JSON.stringify(titles === undefined
+        ? { title: title.trim(), top_k }
+        : { titles: supplied.map((item) => item.trim()), top_k }),
       signal: AbortSignal.timeout(12_000),
     });
 
     if (!aiResponse.ok) {
       if (aiResponse.status === 404) {
+        const data = await aiResponse.json().catch(() => null);
+        const missing = data?.detail?.titles;
         return NextResponse.json(
-          { error: "Movie or TV series not found" },
+          { error: "Movie or TV series not found", ...(Array.isArray(missing) && { missing }) },
           { status: 404 }
         );
       }
@@ -136,7 +145,13 @@ export async function POST(request) {
         content_type: inputMovie.content_type,
         posterUrl: inputPosterUrl,
       },
+      inputs: (aiData.inputs ?? [inputMovie]).map((item) => ({
+        title: item.title,
+        year: item.year,
+        content_type: item.content_type,
+      })),
       recommendations,
+      genreRecommendations: aiData.genre_recommendations ?? [],
       meta: {
         engine: "FAISS (python)",
         vector_dim: 768,

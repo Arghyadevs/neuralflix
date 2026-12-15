@@ -142,8 +142,35 @@ Open **http://localhost:3000**
 
 | Method | Endpoint | Payload |
 |:---|:---|:---|
-| `POST` | `/recommend` | `{ "title": "Inception", "top_k": 8 }` |
+| `POST` | `/recommend` | `{ "titles": ["Inception", "The Matrix"], "top_k": 8 }` |
+| `POST` | `/api/recommend` | Same request through the Next.js frontend |
 | `GET` | `/api/titles` | `→ ["Inception", "The Dark Knight", ...]` |
+
+<br/>
+
+## ◈ Multi-title recommendations and evaluation
+
+Choose up to five movies or TV shows, then compare the rankings on the same catalog. The API also accepts the original single-title `title` field. Repeated titles count once, and selected titles are excluded from both lists.
+
+- **Semantic FAISS** ranks candidates by cosine similarity to the normalized average of the selected titles’ MPNet embeddings. Each title has equal weight.
+- **Genre-only baseline** ranks by the mean Jaccard overlap with each selected title’s genre set. Jaccard overlap is the fraction of shared genres out of all genres in the pair. Ties are ordered alphabetically.
+
+### Offline comparison
+
+This development evaluation used [MovieLens latest-small](https://files.grouplens.org/datasets/movielens/ml-latest-small-README.html) and matched movies to the NeuralFlix catalog by TMDB ID. For each eligible user, the three most recent likes rated at least 4 stars and timestamped strictly before the holdout form the input. The target is the latest held-out like. Both rankers search the same 414 linked catalog movies and exclude each user’s earlier rated movies. The evaluation covers 519 users.
+
+| Ranker | Held-out hits @10 | Hit rate @10 | MRR @10 |
+| --- | ---: | ---: | ---: |
+| Semantic FAISS | 42 | 8.09% | 0.0318 |
+| Genre-only baseline | 32 | 6.17% | 0.0200 |
+
+Hit rate counts how often the held-out movie appears in the top ten. MRR averages the reciprocal rank of that movie, with zero for misses. The comparison uses historical movie ratings and a retrospective catalog intersection. It measures one held-out movie per user and covers movies only.
+
+Download and extract the [MovieLens latest-small archive](https://files.grouplens.org/datasets/movielens/ml-latest-small.zip), then run from the repository root with the backend dependencies installed.
+
+```bash
+python backend/evaluate_recommendations.py /path/to/ml-latest-small
+```
 
 <br/>
 

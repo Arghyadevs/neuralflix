@@ -1,10 +1,11 @@
+import json
 from pathlib import Path
+from typing import Annotated
 
 import faiss
-import json
 import numpy as np
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from fastapi.middleware.cors import CORSMiddleware
 
 app = FastAPI()
@@ -38,18 +39,6 @@ def root():
     return {"status": "ok", "service": "NeuralFlix API"}
 
 
-def content_to_text(item: dict) -> str:
-    parts = [
-        " ".join(item.get('genres', [])),
-        " ".join(item.get('genres', [])),
-        " ".join(item.get('directors', [])),
-        " ".join(item.get('creators', [])),
-        " ".join(item.get('cast', [])[:5]),
-        item.get('plot', ''),
-        " ".join(item.get('keywords', [])),
-    ]
-    return " ".join(p for p in parts if p).strip()
-
 def explain_match(input_items: list, recommended: dict) -> list:
     rec_genres   = set(recommended.get('genres', []))
     rec_creators = set(recommended.get('directors', []) + recommended.get('creators', []))
@@ -80,78 +69,84 @@ def explain_match(input_items: list, recommended: dict) -> list:
         reasons.append("Similar mood and storytelling style (semantic similarity)")
     return reasons
 
-# ─────────────────────────────────────────────────────────────────────────────
-# API Endpoints
-# ─────────────────────────────────────────────────────────────────────────────
+title_indices = {}
+for idx, item in enumerate(db_items):
+    title_indices.setdefault(item["title"].strip().casefold(), idx)
+genre_sets = [frozenset(item.get("genres", [])) for item in db_items]
+
+
+def rank_matches(seed_indices, top_k, candidate_indices=None):
+    """Rank the same eligible catalog with FAISS cosine and genre Jaccard."""
+    seed_titles = {db_items[idx]["title"].strip().casefold() for idx in seed_indices}
+    candidates = range(len(db_items)) if candidate_indices is None else candidate_indices
+    eligible = {idx for idx in candidates if db_items[idx]["title"].strip().casefold() not in seed_titles}
+
+    profile = embeddings[seed_indices].mean(axis=0, dtype=np.float32).reshape(1, -1)
+    faiss.normalize_L2(profile)
+    # Exact search over the full catalog also supports evaluation on a filtered candidate set.
+    scores, indices = index.search(profile, index.ntotal)
+    semantic = [(int(idx), float(score)) for idx, score in zip(indices[0], scores[0]) if idx in eligible]
+
+    seed_genres = [genre_sets[idx] for idx in seed_indices]
+
+    def genre_score(idx):
+        genres = genre_sets[idx]
+        return sum(
+            len(genres & seed) / len(genres | seed) if genres or seed else 0.0
+            for seed in seed_genres
+        ) / len(seed_genres)
+
+    baseline = [(idx, genre_score(idx)) for idx in eligible]
+    baseline.sort(key=lambda pair: (-pair[1], db_items[pair[0]]["title"].casefold(), pair[0]))
+
+    return semantic[:top_k], baseline[:top_k]
+
 
 class RecommendRequest(BaseModel):
-    title: str = Field(min_length=1)
+    title: str | None = None
+    titles: list[Annotated[str, Field(min_length=1)]] | None = Field(default=None, min_length=1, max_length=5)
     top_k: int = Field(default=8, ge=1, le=50)
 
+    @model_validator(mode="after")
+    def validate_titles(self):
+        if (self.title is None) == (self.titles is None):
+            raise ValueError("Provide either title or titles")
+        supplied = self.titles if self.titles is not None else [self.title]
+        if any(not title.strip() for title in supplied):
+            raise ValueError("Titles cannot be blank")
+        return self
+
+
 @app.post("/recommend")
-async def get_recommendations(req: RecommendRequest):
-    title = req.title.strip().lower()
-    
-    # Check if title exists in the DB (case-insensitive)
-    input_item = None
-    for item in db_items:
-        if item.get("title", "").lower() == title:
-            input_item = item
-            break
-            
-    if not input_item:
-        raise HTTPException(status_code=404, detail="Movie or TV Series not found")
-        
-    input_items = [input_item]
-    
-    # Build averaged taste vector using precomputed embeddings for speed
-    input_idx = db_items.index(input_item)
-    taste_vector = embeddings[input_idx].astype('float32').reshape(1, -1)
-    norm = np.linalg.norm(taste_vector)
-    if norm > 0:
-        taste_vector /= norm
+def get_recommendations(req: RecommendRequest):
+    supplied = req.titles if req.titles is not None else [req.title]
+    unique_titles = {title.strip().casefold(): title.strip() for title in supplied}
+    missing = [title for key, title in unique_titles.items() if key not in title_indices]
+    if missing:
+        message = "Movie or TV series not found"
+        detail = message if req.titles is None else {"message": message, "titles": missing}
+        raise HTTPException(status_code=404, detail=detail)
 
-    # FAISS search
-    scores, indices = index.search(taste_vector, req.top_k + len(input_items) + 5)
-    
-    input_titles_lower = {title}
-    shown = 0
-    recommendations = []
-    
-    for score, idx in zip(scores[0], indices[0]):
-        if shown >= req.top_k:
-            break
-        if idx < 0 or idx >= len(db_items):
-            continue
+    seed_indices = [title_indices[key] for key in unique_titles]
+    input_items = [db_items[idx] for idx in seed_indices]
+    semantic, baseline = rank_matches(seed_indices, req.top_k)
 
-        rec = db_items[idx]
-        if rec['title'].lower() in input_titles_lower:
-            continue
-
-        shown += 1
-        reasons = explain_match(input_items, rec)
-        
-        # Attach similarity score manually (since it computes cosine distance between embeddings)
-        # Using a normalized similarity (between 0 and 1) is ideal, but FAISS returns raw inner product for cosine
-        sim_val = float(score)
-        
-        recommendations.append({
-            "title": rec.get("title"),
-            "year": rec.get("year"),
-            "genres": rec.get("genres", []),
-            "rating": rec.get("rating"),
-            "plot": rec.get("plot", ""),
-            "cast": rec.get("cast", []),
-            "directors": rec.get("directors", []),
-            "keywords": rec.get("keywords", []),
-            "tmdb_id": rec.get("tmdb_id"),
-            "content_type": rec.get("content_type"),
-            "similarity": round(sim_val, 4),
-            "reasons": reasons
-        })
-        
     return {
-        "input": input_item,
-        "recommendations": recommendations,
-        "meta": {"model": "SentenceTransformer FAISS GPU/CPU"}
+        "input": input_items[0],
+        "inputs": input_items,
+        "recommendations": [
+            {**db_items[idx], "similarity": round(score, 4), "reasons": explain_match(input_items, db_items[idx])}
+            for idx, score in semantic
+        ],
+        "genre_recommendations": [
+            {
+                "title": db_items[idx]["title"],
+                "year": db_items[idx].get("year"),
+                "tmdb_id": db_items[idx].get("tmdb_id"),
+                "content_type": db_items[idx].get("content_type"),
+                "score": round(score, 4),
+            }
+            for idx, score in baseline
+        ],
+        "meta": {"model": "SentenceTransformer FAISS GPU/CPU"},
     }

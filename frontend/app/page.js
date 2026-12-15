@@ -12,8 +12,7 @@ import Logo from "@/components/Logo";
 
 export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
-  const [recommendations, setRecommendations] = useState(null);
-  const [inputMovie, setInputMovie] = useState(null);
+  const [results, setResults] = useState(null);
   const [logs, setLogs] = useState([]);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
   const [hasLocalTmdbKey, setHasLocalTmdbKey] = useState(false);
@@ -52,19 +51,19 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
-    if (isLoading || searchError || !recommendations) return;
+    if (isLoading || searchError || !results) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     resultsRef.current?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth" });
-  }, [isLoading, recommendations, searchError]);
+  }, [isLoading, results, searchError]);
 
-  const handleSelectMovie = async (title) => {
-    if (!title || activeSearch.current) return;
+  const handleCompare = async (titles) => {
+    if (!titles.length || activeSearch.current) return;
 
     activeSearch.current = true;
     setIsLoading(true);
     setSearchError("");
     const start = performance.now();
-    addLog(`Searching for "${title}"…`, "prefix");
+    addLog(`Comparing recommendations for ${titles.join(" + ")}…`, "prefix");
 
     try {
       let tmdbKey;
@@ -74,16 +73,18 @@ export default function Home() {
       const response = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, top_k: 8, tmdbKey }),
+        body: JSON.stringify({ titles, top_k: 8, tmdbKey }),
       });
 
       const data = await response.json().catch(() => null);
       if (!response.ok || !data) {
-        throw new Error(data?.error || "Search is temporarily unavailable. Try again.");
+        const message = data?.missing?.length
+          ? `Titles outside the NeuralFlix catalog: ${data.missing.join(", ")}.`
+          : data?.error || "Search is temporarily unavailable. Try again.";
+        throw new Error(message);
       }
 
-      setInputMovie(data.input);
-      setRecommendations(data.recommendations);
+      setResults(data);
       addLog(
         `Received ${data.recommendations.length} FAISS matches in ${Math.round(performance.now() - start)} ms.`,
         "success"
@@ -104,7 +105,7 @@ export default function Home() {
     <main className="relative min-h-screen flex flex-col">
       {/* Background stays persistent */}
       <HeroSection
-        onSelectMovie={handleSelectMovie}
+        onCompare={handleCompare}
         isLoading={isLoading}
         onOpenKeyModal={() => setIsKeyModalOpen(true)}
         hasTmdbKey={hasLocalTmdbKey || hasServerTmdbKey}
@@ -125,17 +126,19 @@ export default function Home() {
         )}
       </AnimatePresence>
 
-      {recommendations && (
+      {results && (
         <motion.div
-          key={inputMovie.title}
+          key={JSON.stringify(results.inputs)}
           ref={resultsRef}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           className="flex-1 bg-void"
         >
           <RecommendationGrid
-            inputMovie={inputMovie}
-            recommendations={recommendations}
+            inputMovie={results.input}
+            inputs={results.inputs}
+            recommendations={results.recommendations}
+            genreRecommendations={results.genreRecommendations}
           />
         </motion.div>
       )}
@@ -150,7 +153,7 @@ export default function Home() {
       />
 
       {/* Footer */}
-      {recommendations && !isLoading && (
+      {results && !isLoading && (
         <footer className="py-10 text-center border-t border-glass-border flex flex-col items-center gap-3">
           <Logo size="sm" withText={true} />
           <p className="text-text-dim text-xs font-mono uppercase tracking-widest">
