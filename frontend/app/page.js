@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import HeroSection from "@/components/HeroSection";
 import NeuralLoader from "@/components/NeuralLoader";
@@ -16,112 +16,87 @@ export default function Home() {
   const [inputMovie, setInputMovie] = useState(null);
   const [logs, setLogs] = useState([]);
   const [isKeyModalOpen, setIsKeyModalOpen] = useState(false);
-  const [tmdbKey, setTmdbKey] = useState("");
-  const [hasTmdbKey, setHasTmdbKey] = useState(false);
+  const [hasLocalTmdbKey, setHasLocalTmdbKey] = useState(false);
+  const [hasServerTmdbKey, setHasServerTmdbKey] = useState(false);
+  const [searchError, setSearchError] = useState("");
+  const resultsRef = useRef(null);
+  const activeSearch = useRef(false);
 
-  // Sync TMDB key status on load
   useEffect(() => {
-    const localKey = localStorage.getItem("neuralflix_tmdb_key") || "";
-    setTmdbKey(localKey);
-
-    // Also check server env
-    fetch("/api/tmdb-status")
+    const controller = new AbortController();
+    fetch("/api/tmdb-status", { signal: controller.signal })
       .then((res) => res.json())
-      .then((data) => {
-        setHasTmdbKey(Boolean(localKey) || Boolean(data?.configured));
-      })
-      .catch(() => {
-        setHasTmdbKey(Boolean(localKey));
-      });
+      .then((data) => setHasServerTmdbKey(Boolean(data.configured)))
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      try {
+        setHasLocalTmdbKey(Boolean(localStorage.getItem("neuralflix_tmdb_key")));
+      } catch {
+        // Search can use the server key when storage is unavailable.
+      }
+    });
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   const handleKeyUpdated = (newKey) => {
-    setTmdbKey(newKey);
-    setHasTmdbKey(Boolean(newKey));
-    addLog(
-      newKey
-        ? "TMDB API Key active. High-res posters will be fetched."
-        : "TMDB API Key cleared.",
-      "info"
-    );
+    setHasLocalTmdbKey(Boolean(newKey));
+    addLog(newKey ? "Personal TMDB key saved." : "Personal TMDB key cleared.");
   };
 
   const addLog = useCallback((message, type = "info") => {
     setLogs((prev) => [...prev, { message, type, timestamp: Date.now() }]);
   }, []);
 
+  useEffect(() => {
+    if (isLoading || searchError || !recommendations) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    resultsRef.current?.scrollIntoView({ behavior: reducedMotion ? "instant" : "smooth" });
+  }, [isLoading, recommendations, searchError]);
+
   const handleSelectMovie = async (title) => {
-    if (!title) return;
+    if (!title || activeSearch.current) return;
 
+    activeSearch.current = true;
     setIsLoading(true);
-    setRecommendations(null);
-
-    // Terminal logging flow
-    addLog(`Received query for: "${title}"`, "prefix");
+    setSearchError("");
+    const start = performance.now();
+    addLog(`Searching for "${title}"…`, "prefix");
 
     try {
-      addLog(`Initializing FAISS search pipeline...`);
-
-      const currentKey = tmdbKey || localStorage.getItem("neuralflix_tmdb_key") || "";
-
+      let tmdbKey;
+      if (hasLocalTmdbKey) {
+        tmdbKey = localStorage.getItem("neuralflix_tmdb_key") || undefined;
+      }
       const response = await fetch("/api/recommend", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          title,
-          top_k: 8,
-          tmdbKey: currentKey || undefined,
-        }),
+        body: JSON.stringify({ title, top_k: 8, tmdbKey }),
       });
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "Failed to fetch recommendations");
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data) {
+        throw new Error(data?.error || "Search is temporarily unavailable. Try again.");
       }
 
-      // Check if posters were enriched
-      const postersCount = (data.recommendations || []).filter((r) => r.posterUrl).length;
-
-      // Simulate network delay for effect and terminal logs
-      setTimeout(() => addLog(`Extracted feature vector from database.`), 700);
-      setTimeout(
-        () => addLog(`Querying FAISS index [model: ${data.meta.model}]...`),
-        1400
+      setInputMovie(data.input);
+      setRecommendations(data.recommendations);
+      addLog(
+        `Received ${data.recommendations.length} FAISS matches in ${Math.round(performance.now() - start)} ms.`,
+        "success"
       );
-      setTimeout(() => {
-        addLog(
-          `Found ${data.recommendations.length} nearest neighbors. L2 distance computed.`,
-          "success"
-        );
-        if (postersCount > 0) {
-          addLog(`Enriched ${postersCount} titles with TMDB HD posters.`, "success");
-        } else if (!data.meta?.tmdbKeyConfigured) {
-          addLog(
-            `Notice: Connect your TMDB API key to reveal live movie posters.`,
-            "warn"
-          );
-        }
-      }, 2100);
-
-      setTimeout(() => {
-        setInputMovie(data.input);
-        setRecommendations(data.recommendations);
-        setIsLoading(false);
-
-        // Scroll to results smoothly
-        setTimeout(() => {
-          document.getElementById("recommendations")?.scrollIntoView({
-            behavior: "smooth",
-            block: "start",
-          });
-        }, 150);
-      }, 2800);
     } catch (err) {
-      console.error(err);
-      addLog(`ERR: ${err.message}`, "error");
+      const message = err instanceof TypeError
+        ? "Could not connect to NeuralFlix. Try again."
+        : err.message;
+      setSearchError(message);
+      addLog(message, "error");
+    } finally {
+      activeSearch.current = false;
       setIsLoading(false);
-      alert(err.message);
     }
   };
 
@@ -132,10 +107,11 @@ export default function Home() {
         onSelectMovie={handleSelectMovie}
         isLoading={isLoading}
         onOpenKeyModal={() => setIsKeyModalOpen(true)}
-        hasTmdbKey={hasTmdbKey}
+        hasTmdbKey={hasLocalTmdbKey || hasServerTmdbKey}
+        searchError={searchError}
       />
 
-      <AnimatePresence mode="wait">
+      <AnimatePresence>
         {isLoading && (
           <motion.div
             key="loader"
@@ -147,21 +123,22 @@ export default function Home() {
             <NeuralLoader />
           </motion.div>
         )}
-
-        {recommendations && !isLoading && (
-          <motion.div
-            key="results"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            className="flex-1 bg-void"
-          >
-            <RecommendationGrid
-              inputMovie={inputMovie}
-              recommendations={recommendations}
-            />
-          </motion.div>
-        )}
       </AnimatePresence>
+
+      {recommendations && (
+        <motion.div
+          key={inputMovie.title}
+          ref={resultsRef}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="flex-1 bg-void"
+        >
+          <RecommendationGrid
+            inputMovie={inputMovie}
+            recommendations={recommendations}
+          />
+        </motion.div>
+      )}
 
       <TerminalPanel logs={logs} />
 

@@ -5,7 +5,7 @@ import SearchBar from "./SearchBar";
 import Logo from "./Logo";
 import { Key } from "lucide-react";
 
-export default function HeroSection({ onSelectMovie, isLoading, onOpenKeyModal, hasTmdbKey }) {
+export default function HeroSection({ onSelectMovie, isLoading, searchError, onOpenKeyModal, hasTmdbKey }) {
   return (
     <section className="relative min-h-[80vh] flex flex-col items-center justify-center px-4 overflow-hidden pt-24 pb-14">
       {/* Top Navbar */}
@@ -126,7 +126,7 @@ export default function HeroSection({ onSelectMovie, isLoading, onOpenKeyModal, 
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.45 }}
         >
-          <SearchBar onSelectMovie={onSelectMovie} isLoading={isLoading} />
+          <SearchBar onSelectMovie={onSelectMovie} isLoading={isLoading} searchError={searchError} />
         </motion.div>
 
         {/* Stats */}
